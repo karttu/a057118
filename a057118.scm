@@ -1,7 +1,7 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;                                                                        ;;
 ;;  Scheme-program for computing A127301, A129593, A129599, A395051       ;;
-;;  and also, A057118, A057163, A057164, A069787 and other related seqs.  ;;
+;;  and also A057117, A057118, A057163, A057164, A069787, etc.            ;;
 ;;  Last edited 27. December 2026 by Antti Karttunen.                     ;;
 ;;                                                                        ;;
 ;; This runs under MIT/GNU Scheme under GNU/Linux Release 9.1.1           ;;
@@ -38,10 +38,6 @@
 ;; Note that this and other cached functions depend on MIT Scheme
 ;; peculiarities, like that vectors are initialized to contain #f's
 ;; and also that #f is actually same thing as (). To be corrected.
-
-;; Added this 10. July 2002 to avoid allocation catastrophes
-;; caused by the careless use of the cached integer functions:
-(define *MAX-CACHE-SIZE-FOR-DEFINEC* 1234567) ;; Was 290512 or 131072
 
 ;; Added this 10. July 2002 to avoid allocation catastrophes
 ;; caused by the careless use of cached integer functions:
@@ -382,6 +378,39 @@
    (let ((size (A072643 n)))
       (CatalanUnrankSexpAux size (if (zero? n) 0 (- n (A014137 (-1+ size)))))
    )
+)
+
+;; (BinTree2Tree '(() . (() . ()))) --> (() (() ()))
+;; (BinTree2Tree '((() . ()) . ())) --> ((() ()) ())
+
+
+(define (BinTree2Tree bt) ;; Not a bijection. (A057123)
+  (cond ((not (pair? bt)) bt)
+        (else (list (BinTree2Tree (car bt))
+                    (BinTree2Tree (cdr bt)))
+        )
+  )
+)
+
+;; Same with fold-right:
+(define (*A057123 s) (fold-right (lambda (x y) (list (*A057123 x) y)) '() s))
+(define (*A057123v2 s) (fold-right (lambda (x y) (cons (*A057123 x) (cons y '()))) '() s))
+
+(define (Tree2BinTree_if_possible gt) ;; See A083927
+  (call-with-current-continuation
+    (lambda (e)
+     (let recurse ((gt gt))
+        (cond ((not (pair? gt)) gt)
+              ((eq? 2 (length gt))
+                    (cons (recurse (car gt))
+                          (recurse (cadr gt))
+                    )
+              )
+              (else (e '()))
+        )
+     ) ;; let
+    )
+  )
 )
 
 
@@ -749,6 +778,12 @@
 ;; (define (*A082359! s) (*A074683! (*A057163! s)))
 ;; (define (*A082360! s) (*A057163! (*A074684! s)))
 
+(define (*A072088 s) (cond ((null? s) s) (else (Lw-bf->p! (p->Lw s)))))
+
+(define (*A057117 s) (Tree2BinTree_if_possible (*A072088 (BinTree2Tree s))))
+
+(define (A057117 n) (CatalanRankSexp (*A057117 (A014486->parenthesization (A014486 n)))))
+
 (define (nthcdr n lista)
   (if (or (zero? n) (null? lista))
       lista
@@ -918,6 +953,67 @@
 )
 
 
+;; What first came to my mind... Probably we can improve this...
+(define (force-bf-wise! s)
+  (letrec ((clear? #t)
+           (force-next-level!
+             (lambda (s)
+                (cond
+                   ((not (null? s))
+                      (cond ((promise? (car s))
+                               (set-car! s (force (car s)))
+                               (cond ((not (null? (car s))) (set! clear? #f)))
+                            )
+                            ((pair? (car s)) (force-next-level! (car s)))
+                      )
+                      (force-next-level! (cdr s))
+                   )
+                )
+             )
+           )
+          )
+     (let loop ()
+           (set! clear? #t)
+           (force-next-level! s)
+           (if (not clear?) (loop))
+     )
+     s
+  )
+)
+
+
+;; For popping Lukasiewicz-word lists with the final (implicit) zero missing:
+(define (pop-with-trailing-zeros! lista)
+  (let ((topmost (car lista)))
+    (cond ((pair? (cdr lista))
+                (set-car! lista (cadr lista))
+                (set-cdr! lista (cddr lista))
+          )
+          (else (set-car! lista 0)) ;; Next time, return this zero.
+    )
+    topmost
+  )
+)
+
+(define (Lw-bf->p! L)
+  (letrec ((lazy-liz
+             (lambda (n)
+              (cond ((zero? n) (list)) ;; No empty promises, just an empty list.
+                    (else
+                      (let ((d (pop-with-trailing-zeros! L)))
+                         (cons (delay (lazy-liz d))
+                               (lazy-liz (- n 1))
+                         )
+                      )
+                    )
+              )
+             )
+          ))
+    (force-bf-wise! (lazy-liz (pop-with-trailing-zeros! L)))
+  )
+)
+
+
 (define (DIFF a)
   (map - (cdr a) (reverse! (cdr (reverse a))))
 )
@@ -1043,8 +1139,9 @@
 ;; Then call the above for example as:
 ;;
 
-(output-bfile 057118 0 23713) ;; For creating a new b-file for oeis.org/A057118
+;; (output-bfile 057117 0 23713) ;; For creating a new b-file for oeis.org/A057117
 
+;; (output-bfile 057118 0 23713) ;; For creating a new b-file for oeis.org/A057118
 ;; (output-bfile 057163 0 23713) ;; For creating a new b-file for oeis.org/A057163
 ;; (output-bfile 057164 0 23713) ;; For creating a new b-file for oeis.org/A057164
 ;; (output-bfile 069787 0 23713) ;; For creating a new b-file for oeis.org/A069787
